@@ -4602,7 +4602,7 @@ function readProgress() {
     const savedCountIndex = pondBrowserStorage.getItem('pond-stones.count-index');
     const countIndex = Number(savedCountIndex);
     if (savedCountIndex && Number.isInteger(countIndex) && countIndex >= 0 && countIndex < countLessons.length) {
-      completed.push(...countLessons.slice(0, countIndex || countLessons.length).map(puzzle => puzzle.id));
+      completed.unshift(...countLessons.slice(0, countIndex || countLessons.length).map(puzzle => puzzle.id));
     }
     if (nativeProgress && completed.length) saveProgress([...new Set(completed)]);
     return completed;
@@ -4681,7 +4681,13 @@ function renderHome() {
 }
 
 function openNext() {
-  const next = learningTrail.findIndex(puzzle => !complete.has(puzzle.id));
+  const unsolved = puzzle => !complete.has(puzzle.id);
+  let next = learningTrail.findIndex(unsolved);
+  // Existing progress can leave several newly added house puzzles in a row.
+  if (learningTrail[next]?.kind === 'count' && [...complete].at(-1)?.startsWith('count-')) {
+    const regular = learningTrail.findIndex(puzzle => puzzle.kind !== 'count' && unsolved(puzzle));
+    if (regular >= 0) next = regular;
+  }
   if (next < 0) openHome();
   else openPuzzle(next);
 }
