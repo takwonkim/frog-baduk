@@ -4506,12 +4506,12 @@ const learningTrail = (() => {
   const ordered = [...countLessons].sort((a, b) =>
     Number(a.answer === 0) - Number(b.answer === 0) ||
     a.groups - b.groups || a.answer - b.answer || a.stones - b.stones);
-  // Introduce small houses early, then keep spacing the lessons through the trail.
-  const introductions = [5, 15, 30];
-  const lastIntro = introductions[introductions.length - 1];
-  const spacing = (pondTrail.length - lastIntro) / (ordered.length - introductions.length + 1);
+  // Practice surrounding empty points on the 5×5 board before counting territory on 9×9.
+  const enclosurePractice = pondTrail.flatMap((puzzle, index) => puzzle.kind === 'enclosure' ? [index + 1] : []);
+  const firstCountAfter = enclosurePractice[2];
+  const spacing = (pondTrail.length - firstCountAfter) / ordered.length;
   const insertions = new Map(ordered.map((puzzle, index) => [
-    introductions[index] ?? lastIntro + Math.floor((index - introductions.length + 1) * spacing),
+    firstCountAfter + Math.floor(index * spacing),
     puzzle,
   ]));
   return pondTrail.flatMap((puzzle, index) => {
