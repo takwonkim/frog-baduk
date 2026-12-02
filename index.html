@@ -167,8 +167,6 @@ button:focus-visible {
 #review { width: 100%; margin-top: 13px; min-height: 46px; }
 .home-table {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
   margin-top: 9px;
 }
 .home-table button { min-height: 46px; padding: 5px; }
@@ -547,7 +545,7 @@ button:focus-visible {
         <img src="art/pond-frog.jpg" width="1200" height="800" alt="연잎 위에서 웃는 그림책 개구리">
         <div class="story-copy">
           <h1>개구리 바둑 놀이터</h1>
-          <p>돌을 잡고 잇고 살리는 바둑 놀이 30가지.</p>
+          <p>돌을 잡고 잇고 살리며, 집도 찾아봐요.</p>
           <button id="start" class="primary">놀이 시작</button>
         </div>
       </header>
@@ -561,7 +559,6 @@ button:focus-visible {
         <div id="home-leaves" class="leaf-row" aria-hidden="true"></div>
         <button id="review" class="secondary" hidden>배운 유형 골라 복습하기</button>
         <div class="home-table">
-          <button id="open-counting" class="secondary">집 세기 연습</button>
           <button id="open-match" class="secondary">개구리와 9줄 바둑</button>
         </div>
       </section>
@@ -624,7 +621,7 @@ button:focus-visible {
         <div class="actions">
           <button id="count-hint" class="secondary" hidden>힌트</button>
           <button id="count-check" class="primary" hidden>표시 끝</button>
-          <button id="count-next" class="primary" hidden>다음 문제 →</button>
+          <button id="count-next" class="primary" hidden>다음 놀이 →</button>
           <button id="match-pass" class="secondary" hidden>차례 넘기기</button>
           <button id="match-resume" class="secondary" hidden>계속 두기</button>
           <button id="match-score" class="primary" hidden>점수 보기</button>
@@ -4289,12 +4286,240 @@ if (typeof module !== 'undefined') module.exports = { pondLevels, pondTrail, pon
 
 </script>
 <script>
+// Nine rows from the top of the board. X is black, O is white, and . is empty.
+const PondCountBank = [
+  { color: 1, rows: ["..X......", "..X......", "XXX......", ".........", ".........", ".........", "......OOO", "......O..", "......O.."] },
+  { color: 2, rows: [".......O.", "........O", ".........", ".........", ".........", ".........", "..X......", ".X.X.....", ".X.X....."] },
+  { color: 1, rows: ["......O..", ".......O.", "........O", ".........", ".........", ".........", ".........", "XX.......", "..X......"] },
+  { color: 2, rows: [".........", ".........", ".........", ".........", "....X....", "...X.X...", "....X....", ".OOO.....", "O...O...."] },
+  { color: 1, rows: [".........", ".........", ".........", ".........", ".........", ".........", "........O", "XX.....O.", "..X....O."] },
+  { color: 2, rows: [".....O...", "......O.O", ".......O.", ".....X...", "....X.X..", "....X.X..", "....X.X..", ".....X...", "........."] },
+  { color: 1, rows: [".........", ".........", ".........", ".........", ".........", ".........", ".OO.....X", "O..O...X.", "O..O....X"] },
+  { color: 2, rows: [".....X...", "...XX.X..", "..X...X..", "...XXX...", ".........", ".........", "O........", ".O.......", "..O......"] },
+  { color: 1, rows: ["O........", ".O.......", ".O.......", "O........", ".........", ".........", ".......XX", "......X..", "......X.."] },
+  { color: 2, rows: ["O......X.", ".O.....X.", ".O......X", "O........", ".........", ".........", ".........", ".........", "........."] },
+  { color: 1, rows: ["...O.....", "..O.O....", "..O..O...", "...O.O...", "....O....", ".........", ".........", "XXX......", "...X....."] },
+  { color: 2, rows: [".........", ".........", ".........", ".........", ".........", ".........", "X.......O", ".X....OO.", ".X...O..."] },
+  { color: 1, rows: [".....O..O", "X....O.O.", ".XX...O..", "...X.....", ".XX......", "X........", ".........", ".........", "........."] },
+  { color: 2, rows: [".X.....O.", "X......O.", "........O", ".........", ".........", ".........", ".........", ".........", "........."] },
+  { color: 1, rows: [".........", "....OO...", "...O..O..", "....O.O..", ".....O...", ".........", "XX.......", "..X......", "..X......"] },
+  { color: 2, rows: [".....O..O", ".....O..O", ".....O..O", ".....OOOO", ".........", ".........", "XXX......", "..X......", "..X......"] },
+  { color: 1, rows: ["......O.O", ".....O..O", "......OO.", ".........", ".........", "X........", ".X.......", ".X.......", "..X......"] },
+  { color: 2, rows: ["...X.....", ".XX......", "X.......O", ".......O.", "........O", ".........", ".........", ".........", "........."] },
+  { color: 1, rows: ["..X......", "XX..OO...", "...O..O..", "....OO...", ".........", ".........", ".........", ".........", "........."] },
+  { color: 2, rows: [".........", ".........", "..X...O..", ".X.X.O.O.", "X..XO...O", ".X.XO.O.O", "..X..O.O.", ".........", "........."] },
+  { color: 1, rows: ["......XXX", ".....X...", "......XXX", ".........", ".........", ".........", ".........", "........O", ".......O."] },
+  { color: 2, rows: [".........", ".........", ".........", ".........", ".........", ".........", "O......XX", ".O....X..", ".O.....X."] },
+  { color: 1, rows: [".......O.", ".......O.", "........O", ".........", ".........", ".........", "......XXX", "....XX...", "...X...XX"] },
+  { color: 2, rows: ["XX.......", "..X......", "XX.......", ".........", ".......O.", "......O.O", ".....OO.O", "....O...O", ".....O..."] },
+  { color: 1, rows: ["....X....", "...X.X...", "..X...X..", "..X...X..", "...XXX...", "....OOO..", "...O...O.", "...O.OO..", "....O...."] },
+  { color: 2, rows: [".........", ".........", ".........", ".........", ".........", "........X", "....OO.X.", "..OO..O.X", ".O.....O."] },
+  { color: 1, rows: ["..X......", "..X......", ".X.......", "..X......", ".X.....OO", "X.....O..", ".......O.", ".......O.", "......O.."] },
+  { color: 2, rows: [".........", ".........", "X.X......", ".X.X.....", "...X.....", ".XX......", "X..OO....", "..O..O...", "..O..O..."] },
+  { color: 1, rows: [".........", "......OOO", ".....O...", "......O..", ".......OO", ".........", "XXXX.....", "....X....", "..X.X...."] },
+  { color: 2, rows: [".........", "....OO...", "...O..O..", "....O.O..", "..X.O.O..", ".X.XO..O.", ".X.X.OO..", ".X..X....", "..XX....."] },
+  { color: 1, rows: [".........", "O........", ".O.......", ".O.......", ".O.......", "O........", "..X......", ".X.X.....", ".X..X...."] },
+  { color: 2, rows: [".........", ".........", ".........", ".........", ".........", "....XX...", "...X..X.O", "...X.X.O.", "....X.O.."] },
+  { color: 1, rows: [".........", "...XXX...", "..X..X...", "..XXXX...", ".........", ".........", ".....OOO.", ".....O.O.", ".....OOO."] },
+  { color: 2, rows: ["O...O....", ".O.O.....", ".O.O.....", "..O......", ".........", ".........", ".......X.", "......X.X", ".....X..X"] },
+  { color: 1, rows: [".........", ".........", ".........", ".........", ".........", ".OO....XX", "O..O..X..", "..O...X..", "OO...X..."] },
+  { color: 2, rows: [".........", ".........", ".....O...", "....O.O..", "....O.OO.", "....O...O", ".....OOOX", ".......X.", ".......X."] },
+  { color: 1, rows: ["X.X......", ".X.......", "..OO.....", ".O..O....", "..OO.....", ".........", ".........", ".........", "........."] },
+  { color: 2, rows: ["X...X....", ".X..X....", "..XX.....", ".........", ".........", ".........", ".........", ".OO......", "O..O....."] },
+  { color: 1, rows: ["XX.......", "..X.O....", "X.XO.O...", ".X.O.O...", "..O...O..", "...OOO...", ".........", "XX.......", "..X......"] },
+  { color: 2, rows: [".........", ".....O...", "....O.OO.", "..XO....O", ".X.XO..O.", ".X..XOO..", ".X..X....", ".X.X.....", "..X......"] },
+  { color: 1, rows: ["....O....", ".OO.O....", "O..O.....", ".........", ".......XX", "......X..", ".......X.", "......X..", "......X.."] },
+  { color: 2, rows: ["..X...O..", "..X...O.O", ".X.....O.", "X........", ".........", ".........", ".........", "......OOO", ".....O..."] },
+  { color: 1, rows: [".X...X...", "..XX..X..", "..X..XOOO", "...XXO...", "......OOO", ".........", ".........", ".........", "........."] },
+  { color: 2, rows: [".........", ".........", "...O.....", "..O.O....", "..O.O....", "...O....O", "...X...O.", "..X.X.O..", ".X..X..O."] },
+  { color: 1, rows: [".........", ".....X...", "....X.X..", ".....X...", ".........", ".........", ".........", "O........", ".O......."] },
+  { color: 2, rows: ["....O....", "....O.O..", ".....O.O.", "........O", ".........", ".........", ".........", ".XX......", "X..X....."] },
+  { color: 1, rows: [".X....X.X", "XX....XXX", ".........", ".........", ".........", ".........", "OOO......", "..O......", "..O......"] },
+  { color: 2, rows: [".O.O.....", "..O......", ".........", "..OO.....", ".O..O....", "X.O.O....", ".X.O.....", "X........", "........."] },
+  { color: 1, rows: [".........", ".........", ".........", ".........", "O........", ".O.......", "..O......", "...O...X.", "OOO...X.X"] },
+  { color: 2, rows: ["......O..", ".......O.", "........O", ".........", ".....XXX.", "O...X...X", ".O..X.X.X", "O....X.X.", "........."] },
+  { color: 1, rows: [".........", "....X....", "...X.X...", "...X..X..", "...X..X..", "....XXO..", ".....O.O.", "......O..", "........."] },
+  { color: 2, rows: [".....X...", "......XXX", ".........", ".........", ".........", ".........", "......O.O", ".....O.O.", ".....O..."] },
+  { color: 1, rows: ["....X.X..", "O....X...", ".O.......", "..O......", "OO.......", ".........", ".........", ".....XX..", "....X..X."] },
+  { color: 2, rows: ["........O", ".......O.", ".......O.", "........O", "XX.......", "..X......", "..X......", "..X......", "XX......."] },
+  { color: 1, rows: ["..O....X.", "..O....X.", "O.O.....X", ".O.......", ".....XX..", "....X..X.", "....X.X..", "....X.X..", ".....X..."] },
+  { color: 2, rows: ["...OO....", "..O..O...", ".O..O....", "..OO.....", ".....XX..", "....X..X.", ".....X.X.", "....X..X.", ".....XX.."] },
+  { color: 1, rows: ["....X....", ".XXX.....", "X........", ".........", ".........", ".........", "......OOO", ".....O...", "......OOO"] },
+  { color: 2, rows: ["..X......", ".X.X.....", ".X.XOO...", "O.XO..O..", ".O.O.O...", ".O.O.O...", "..O.O....", "OO.......", "........."] },
+  { color: 1, rows: [".....X.XX", "....X....", ".....XXX.", "......O.X", "....OO.O.", "...O...O.", "....OO.O.", "......O..", "........."] },
+  { color: 2, rows: [".O..X..X.", ".O...XX..", "O........", ".........", ".........", "........O", ".......O.", ".......O.", "......O.."] },
+  { color: 1, rows: [".......O.", "......X.O", "....XX.X.", "...X...X.", "....XX..X", "......XX.", ".........", ".........", "........."] },
+  { color: 2, rows: [".........", ".........", ".........", ".........", "........O", ".......O.", ".X.....O.", "X.X...O..", "...X.O..."] },
+  { color: 1, rows: [".......O.", "........O", ".........", ".........", ".........", ".........", ".........", "X......XX", ".X....X.."] },
+  { color: 2, rows: ["X....X...", "X.X.X....", ".X.X.....", ".........", ".OO..O...", "O..OO.O..", ".OO..O...", ".........", "........."] },
+  { color: 1, rows: [".........", ".........", ".XXX.....", "X...X....", "X.X.X....", ".X.X.....", "........O", ".......O.", "......O.."] },
+  { color: 2, rows: ["..O....O.", "..O....OO", "OOO......", ".........", ".........", ".........", "....XXXX.", "....X..X.", "....XXXX."] },
+  { color: 1, rows: ["O..O.....", "O.O.....X", ".O......X", ".........", ".........", ".........", ".........", ".........", "........."] },
+  { color: 2, rows: ["......O.O", "......O..", "......O..", "..XX...O.", ".X..X..O.", "..X.X...O", "...X.....", ".........", "........."] },
+  { color: 1, rows: [".X...X.X.", "X.....X..", ".........", ".........", ".........", ".........", ".........", "....OO...", "...O..O.."] },
+  { color: 2, rows: ["X....X...", ".XXXX....", ".........", ".........", "....O....", "...O.O...", "...O..O..", "....O.O..", ".....O..."] },
+  { color: 1, rows: ["....X....", "..XX.....", "XX.......", ".........", ".........", ".....O...", "....O.O..", "....O.O..", "...O...O."] },
+  { color: 2, rows: [".........", ".........", ".........", ".........", ".........", "X....OO..", ".X..O..O.", "..X..OOOO", "..X...O.."] },
+  { color: 1, rows: [".........", ".........", "...XXX...", "..X...X..", "...X.X...", "..X..XO..", "...XXO.O.", ".....O.O.", "......O.."] },
+  { color: 2, rows: ["........X", ".......X.", ".......X.", ".......X.", "......X..", "......X.X", "......X.X", ".......X.", "......OO."] },
+  { color: 1, rows: [".........", "........O", ".......O.", "X......O.", ".X......O", "..X......", "..X......", "...X.....", "XXX......"] },
+  { color: 2, rows: ["X..X.....", "...X..O..", "X.X..O.O.", ".X....O..", ".........", ".........", ".......OO", "......O..", ".......O."] },
+  { color: 1, rows: [".........", "......O..", ".....O.O.", ".....XO..", "....X.X..", "....X.X..", "....X.X..", ".....X...", "........."] },
+  { color: 2, rows: [".O.......", "..O......", ".O.......", ".O.......", "O..XX....", "..X..X...", "..X.X....", ".X...X...", "..XXX...."] },
+  { color: 1, rows: [".........", "X........", ".X...O...", ".X..O.O..", "X...O.O..", ".....O...", ".......XX", "XX....X..", "..X...X.X"] },
+  { color: 2, rows: [".........", "..OOO....", ".O...O...", "O...O....", ".OO.O....", "...O.....", ".........", ".......XX", "......X.."] },
+  { color: 1, rows: [".........", ".......O.", "......O.O", "......O.O", "......O..", ".......O.", "......O..", ".......OO", "....XX..."] },
+  { color: 2, rows: [".X..X.O.O", ".X..X.O..", ".X.X.O..O", "..X...O..", "......O.O", ".......O.", ".........", ".........", "........."] },
+  { color: 1, rows: ["......X.X", ".......X.", ".........", "........O", "XX.....O.", "..X....O.", "..X....O.", "XX....O..", "......O.O"] },
+  { color: 2, rows: ["....X....", ".....XXX.", "......OX.", ".....O.OX", ".....O.O.", "......O..", ".........", ".........", "........."] },
+  { color: 1, rows: ["..O......", "..O.XX...", "OOO..X...", ".....X...", ".........", ".........", ".........", ".........", "........."] },
+  { color: 2, rows: [".O.......", "O........", ".........", ".........", "X........", ".X.......", "..X......", "..X......", ".X......."] },
+  { color: 1, rows: [".X.X.....", "..X......", ".........", "...XXX...", "..X...X..", "..X.XX...", "...X.....", "......O..", ".....O.O."] },
+  { color: 2, rows: [".........", ".........", ".........", ".........", ".........", ".....OO..", "....O..O.", "....O..OX", ".....OOX."] },
+  { color: 1, rows: [".........", "........X", "........X", ".........", ".........", "O........", ".O.......", "..O......", ".O......."] },
+  { color: 2, rows: ["....X...X", ".....XXX.", "O........", ".O.......", ".O.......", ".O.......", ".O.......", "O........", "........."] },
+  { color: 1, rows: ["X.X......", "X..X.....", ".XX......", "....X....", "OO.X.X...", "..OX.X...", ".OX..X...", ".O.XX..XX", "..O...X.."] },
+  { color: 2, rows: [".........", "..X......", ".X.X.....", "..X.O....", "...O.O...", "..O..O...", "...O.O...", "....O....", "........."] },
+  { color: 1, rows: [".......O.", "........O", ".........", ".........", ".........", ".........", "X........", ".X.......", "..X......"] },
+  { color: 2, rows: [".........", "......X..", ".....X.X.", ".OO...X..", "O..O.....", ".O.O.O...", ".O.OO.O..", "..O..O...", "........."] },
+  { color: 1, rows: [".........", ".........", ".........", ".....X...", "...OX.X..", "..O.OX...", ".O..O....", ".O.O.....", "..O......"] },
+  { color: 2, rows: [".........", ".........", ".........", ".........", ".........", "....X..OO", "...X.X...", "..X...X..", "...XX..X."] },
+  { color: 1, rows: [".........", ".........", ".........", "........O", ".......O.", ".......O.", "......O..", ".XX...O..", "X..X...OO"] },
+  { color: 2, rows: [".OO.O....", "O..O.....", "........X", ".......X.", ".......X.", ".......X.", "......X..", "..OOOO.X.", ".O....O.X"] },
+  { color: 1, rows: ["....O....", ".O.OXX...", "O.OX..X..", "..XX.X...", ".X...X...", "..XXX....", ".........", ".........", "........."] },
+  { color: 2, rows: ["......X.X", ".......X.", ".........", ".........", ".........", ".........", ".....OOOO", "....O....", ".....OO.."] },
+];
+
+if (typeof module !== 'undefined') module.exports = PondCountBank;
+
+</script>
+<script>
+(function (root) {
+  const Go = typeof module === 'undefined' ? root.Go : require('./go.js');
+  const { BLACK, WHITE, group, neighbors, play } = Go;
+  const size = 9;
+
+  function emptyRegions(cells) {
+    const seen = new Set();
+    const regions = [];
+    cells.forEach((color, point) => {
+      if (color || seen.has(point)) return;
+      const points = new Set([point]);
+      const border = new Set();
+      for (const space of points) {
+        seen.add(space);
+        for (const next of neighbors(space, size)) {
+          if (cells[next]) border.add(cells[next]);
+          else points.add(next);
+        }
+      }
+      regions.push({ point, points, owner: border.size === 1 ? border.values().next().value : 0 });
+    });
+    return regions;
+  }
+
+  function score(board, captures, dead = new Set(), excluded = new Set()) {
+    const prisoners = [...captures];
+    const cells = board.cells.map((color, point) => {
+      if (!color || !dead.has(point)) return color;
+      prisoners[3 - color]++;
+      return 0;
+    });
+    const regions = emptyRegions(cells);
+    const owners = Array(cells.length).fill(0);
+    const territory = [0, 0, 0];
+    for (const region of regions) {
+      if (!region.owner || excluded.has(region.point)) continue;
+      territory[region.owner] += region.points.size;
+      for (const point of region.points) owners[point] = region.owner;
+    }
+    return { regions, owners, territory, prisoners, totals: territory.map((count, color) => count + prisoners[color]) };
+  }
+
+  function frogMove(board, passes) {
+    const owned = Array(board.cells.length).fill(0);
+    for (const region of emptyRegions(board.cells)) {
+      if (region.points.size > 12) continue;
+      for (const point of region.points) owned[point] = region.owner;
+    }
+    const endangered = new Set();
+    const checked = new Set();
+    board.cells.forEach((color, point) => {
+      if (color !== WHITE || checked.has(point)) return;
+      const stones = group(board.cells, point, size);
+      for (const stone of stones.stones) checked.add(stone);
+      if (stones.liberties.size === 1) endangered.add(stones.liberties.values().next().value);
+    });
+    let best = null;
+    let bestValue = -Infinity;
+    board.cells.forEach((color, point) => {
+      if (color) return;
+      const result = play(board, point, WHITE);
+      if (result.error) return;
+      const liberties = group(result.board.cells, point, size).liberties.size;
+      const saves = endangered.has(point) && liberties > 1;
+      const tactical = result.captured.length || saves;
+      if (!tactical && (passes || owned[point] || liberties < 2)) return;
+      const x = point % size;
+      const y = Math.floor(point / size);
+      const nearby = neighbors(point, size);
+      const own = nearby.filter(next => board.cells[next] === WHITE).length;
+      const enemy = nearby.filter(next => board.cells[next] === BLACK).length;
+      const rank = result.captured.length * 12 + Number(saves) * 8 + Math.min(liberties, 5) +
+        enemy * 1.1 - own * 0.7 - Math.abs(Math.min(x, y, 8 - x, 8 - y) - 2) * 0.8;
+      if (rank > bestValue) {
+        bestValue = rank;
+        best = { ...result, point };
+      }
+    });
+    return best;
+  }
+
+  const countPuzzles = typeof module === 'undefined' ? PondCountBank : require('./count-bank.js');
+
+  const rules = { size, score, frogMove, countPuzzles };
+  if (typeof module !== 'undefined') module.exports = rules;
+  else root.PondTableRules = rules;
+})(globalThis);
+
+</script>
+<script>
 const $ = id => document.getElementById(id);
 const boardSize = 5;
 const progressKey = 'pond-stones.completed';
 const leavesPerFlower = 6;
 const flowersPerRow = 12;
-const knownIds = new Set(pondTrail.map(puzzle => puzzle.id));
+const { BLACK: tableBlack, WHITE: tableWhite } = Go;
+const { size: tableSize, score: tableScore, frogMove, countPuzzles } = PondTableRules;
+const countLessons = countPuzzles.map(({ rows, color }, index) => {
+  const cells = Array.from(rows.join(''), item => item === 'X' ? tableBlack : item === 'O' ? tableWhite : 0);
+  const board = { size: tableSize, cells };
+  const { owners, territory, regions } = tableScore(board, [0, 0, 0]);
+  return {
+    id: `count-${index + 1}`, kind: 'count', board, color, owners,
+    answer: territory[color],
+    groups: regions.filter(region => region.owner === color).length,
+    stones: cells.filter(Boolean).length,
+  };
+});
+const learningTrail = (() => {
+  const ordered = [...countLessons].sort((a, b) =>
+    Number(a.answer === 0) - Number(b.answer === 0) ||
+    a.groups - b.groups || a.answer - b.answer || a.stones - b.stones);
+  // Introduce small houses early, then keep spacing the lessons through the trail.
+  const introductions = [5, 15, 30];
+  const lastIntro = introductions[introductions.length - 1];
+  const spacing = (pondTrail.length - lastIntro) / (ordered.length - introductions.length + 1);
+  const insertions = new Map(ordered.map((puzzle, index) => [
+    introductions[index] ?? lastIntro + Math.floor((index - introductions.length + 1) * spacing),
+    puzzle,
+  ]));
+  return pondTrail.flatMap((puzzle, index) => {
+    const count = insertions.get(index + 1);
+    return count ? [puzzle, count] : [puzzle];
+  });
+})();
+const knownIds = new Set(learningTrail.map(puzzle => puzzle.id));
 const nativeProgress = globalThis.PondProgress;
 const complete = new Set(readProgress());
 const audio = new Audio();
@@ -4329,7 +4554,7 @@ const tacticPrompts = {
 const reviewLabels = {
   guide: '힌트 보고 놓기', solo: '하얀 돌 하나 잡기', group: '붙은 돌 잡기',
   two: '두 차례 안에 잡기', three: '세 차례 안에 잡기', double: '한 번에 여러 돌 잡기',
-  choice: '잡을 무리 고르기', reply: '번갈아 한두 개 잡기',
+  choice: '잡을 무리 고르기', reply: '번갈아 한두 개 잡기', count: '집 세기',
 };
 let puzzleIndex = 0;
 let reviewing = false;
@@ -4372,11 +4597,15 @@ function readProgress() {
   try {
     const stored = nativeProgress && parseProgress(nativeProgress.readCompleted());
     if (stored) return stored;
-    const legacy = parseProgress(pondBrowserStorage.getItem(progressKey));
-    if (legacy) {
-      if (nativeProgress && legacy.length) saveProgress(legacy);
-      return legacy;
+    const completed = parseProgress(pondBrowserStorage.getItem(progressKey)) ?? [];
+    // The old menu saved the next board's index, wrapping to zero after the last board.
+    const savedCountIndex = pondBrowserStorage.getItem('pond-stones.count-index');
+    const countIndex = Number(savedCountIndex);
+    if (savedCountIndex && Number.isInteger(countIndex) && countIndex >= 0 && countIndex < countLessons.length) {
+      completed.push(...countLessons.slice(0, countIndex || countLessons.length).map(puzzle => puzzle.id));
     }
+    if (nativeProgress && completed.length) saveProgress([...new Set(completed)]);
+    return completed;
   } catch (_) { /* A lesson is still playable without storage. */ }
   return [];
 }
@@ -4452,7 +4681,7 @@ function renderHome() {
 }
 
 function openNext() {
-  const next = pondTrail.findIndex(puzzle => !complete.has(puzzle.id));
+  const next = learningTrail.findIndex(puzzle => !complete.has(puzzle.id));
   if (next < 0) openHome();
   else openPuzzle(next);
 }
@@ -4464,7 +4693,7 @@ function typeOf(puzzle) {
 function showReviewMenu() {
   audio.pause();
   const menu = $('review-types');
-  const available = new Set(pondTrail.filter(puzzle => complete.has(puzzle.id)).map(typeOf));
+  const available = new Set(learningTrail.filter(puzzle => complete.has(puzzle.id)).map(typeOf));
   menu.replaceChildren();
   for (const kind of [null, ...available]) {
     const button = document.createElement('button');
@@ -4486,9 +4715,9 @@ function startReview(kind = null) {
 
 function openReview() {
   const canReview = puzzle => complete.has(puzzle.id) && (reviewKind === null || typeOf(puzzle) === reviewKind);
-  const next = pondTrail.findIndex((puzzle, index) => index > reviewIndex && canReview(puzzle));
+  const next = learningTrail.findIndex((puzzle, index) => index > reviewIndex && canReview(puzzle));
   if (next < 0) reviewRound++;
-  reviewIndex = next < 0 ? pondTrail.findIndex(canReview) : next;
+  reviewIndex = next < 0 ? learningTrail.findIndex(canReview) : next;
   openPuzzle(reviewIndex);
 }
 
@@ -4508,10 +4737,14 @@ function boardLayouts(cells) {
 }
 
 function openPuzzle(index) {
-  puzzleIndex = index;
+  const puzzle = learningTrail[index];
   mistakes = 0;
   practicing = false;
-  showPuzzle(pondTrail[index]);
+  if (puzzle.kind === 'count') startCount(puzzle);
+  else {
+    puzzleIndex = pondTrail.indexOf(puzzle);
+    showPuzzle(puzzle);
+  }
 }
 
 function showPuzzle(puzzle, guidedRetry = false) {
@@ -4754,6 +4987,8 @@ function goalFeedback(played, point) {
 }
 
 function celebrate(bloomed) {
+  const activeBoard = $('table-play').hidden ? $('board') : $('table-board');
+  activeBoard.parentElement.append($('celebration'));
   const count = bloomed ? 24 : 18;
   $('celebration-particles').replaceChildren(...Array.from({ length: count }, (_, index) => {
     const particle = document.createElement('span');
@@ -4770,14 +5005,27 @@ function celebrate(bloomed) {
   $('celebration').hidden = false;
 }
 
-function saveLeaf() {
-  if (!saveProgress([...complete, currentPuzzle.id])) return false;
-  complete.add(currentPuzzle.id);
+function saveLeaf(id) {
+  if (!saveProgress([...complete, id])) return false;
+  complete.add(id);
   return true;
 }
 
+function leafBlooms(earned) {
+  return earned && (complete.size === knownIds.size || complete.size % leavesPerFlower === 0);
+}
+
+function nextLessonLabel() {
+  return !reviewing && complete.size === knownIds.size ? '연못으로 →' : '다음 놀이 →';
+}
+
+function continueLessons() {
+  if (reviewing) openReview();
+  else openNext();
+}
+
 function showResult(earned) {
-  const bloomed = earned && (complete.size === knownIds.size || complete.size % leavesPerFlower === 0);
+  const bloomed = leafBlooms(earned);
   renderPlayGrowth(bloomed);
   if (currentPuzzle.kind === 'atari') $('goal').textContent = '이제 하얀 돌 옆엔 한 자리만 비어 있어요!';
   else $('goal').textContent = lesson || (marks.length && currentPuzzle.kind !== 'rescue') ? '해냈어요!' : '잡았다!';
@@ -4790,7 +5038,7 @@ function showResult(earned) {
     $('next').textContent = '아까 문제로 →';
     tell('잘했어요! 아까 문제에도 해 봐요.', 'win');
   } else {
-    $('next').textContent = !reviewing && complete.size === knownIds.size ? '연못으로 →' : '다음 놀이 →';
+    $('next').textContent = nextLessonLabel();
     tell(bloomed ? '연꽃이 피었어요!' : earned ? '잘했어요! 연잎 하나 더!' : '또 해냈어요!', 'win');
   }
   return bloomed;
@@ -4799,7 +5047,7 @@ function showResult(earned) {
 function finishPuzzle() {
   solved = true;
   const earned = !practicing && !complete.has(currentPuzzle.id);
-  savePending = earned && !saveLeaf();
+  savePending = earned && !saveLeaf(currentPuzzle.id);
   celebrate(showResult(earned && !savePending));
   speak('celebrate');
 }
@@ -4875,11 +5123,10 @@ $('hint').onclick = () => {
 };
 $('next').onclick = () => {
   if (savePending) {
-    savePending = !saveLeaf();
+    savePending = !saveLeaf(currentPuzzle.id);
     if (showResult(!savePending)) celebrate(true);
   } else if (practicing) returnToPuzzle();
-  else if (reviewing) openReview();
-  else openNext();
+  else continueLessons();
 };
 window.backToPond = () => {
   if (!$('play').hidden) $('pond-button').onclick();
@@ -4892,215 +5139,14 @@ renderHome();
 
 </script>
 <script>
-// Nine rows from the top of the board. X is black, O is white, and . is empty.
-const PondCountBank = [
-  { color: 1, rows: ["..X......", "..X......", "XXX......", ".........", ".........", ".........", "......OOO", "......O..", "......O.."] },
-  { color: 2, rows: [".......O.", "........O", ".........", ".........", ".........", ".........", "..X......", ".X.X.....", ".X.X....."] },
-  { color: 1, rows: ["......O..", ".......O.", "........O", ".........", ".........", ".........", ".........", "XX.......", "..X......"] },
-  { color: 2, rows: [".........", ".........", ".........", ".........", "....X....", "...X.X...", "....X....", ".OOO.....", "O...O...."] },
-  { color: 1, rows: [".........", ".........", ".........", ".........", ".........", ".........", "........O", "XX.....O.", "..X....O."] },
-  { color: 2, rows: [".....O...", "......O.O", ".......O.", ".....X...", "....X.X..", "....X.X..", "....X.X..", ".....X...", "........."] },
-  { color: 1, rows: [".........", ".........", ".........", ".........", ".........", ".........", ".OO.....X", "O..O...X.", "O..O....X"] },
-  { color: 2, rows: [".....X...", "...XX.X..", "..X...X..", "...XXX...", ".........", ".........", "O........", ".O.......", "..O......"] },
-  { color: 1, rows: ["O........", ".O.......", ".O.......", "O........", ".........", ".........", ".......XX", "......X..", "......X.."] },
-  { color: 2, rows: ["O......X.", ".O.....X.", ".O......X", "O........", ".........", ".........", ".........", ".........", "........."] },
-  { color: 1, rows: ["...O.....", "..O.O....", "..O..O...", "...O.O...", "....O....", ".........", ".........", "XXX......", "...X....."] },
-  { color: 2, rows: [".........", ".........", ".........", ".........", ".........", ".........", "X.......O", ".X....OO.", ".X...O..."] },
-  { color: 1, rows: [".....O..O", "X....O.O.", ".XX...O..", "...X.....", ".XX......", "X........", ".........", ".........", "........."] },
-  { color: 2, rows: [".X.....O.", "X......O.", "........O", ".........", ".........", ".........", ".........", ".........", "........."] },
-  { color: 1, rows: [".........", "....OO...", "...O..O..", "....O.O..", ".....O...", ".........", "XX.......", "..X......", "..X......"] },
-  { color: 2, rows: [".....O..O", ".....O..O", ".....O..O", ".....OOOO", ".........", ".........", "XXX......", "..X......", "..X......"] },
-  { color: 1, rows: ["......O.O", ".....O..O", "......OO.", ".........", ".........", "X........", ".X.......", ".X.......", "..X......"] },
-  { color: 2, rows: ["...X.....", ".XX......", "X.......O", ".......O.", "........O", ".........", ".........", ".........", "........."] },
-  { color: 1, rows: ["..X......", "XX..OO...", "...O..O..", "....OO...", ".........", ".........", ".........", ".........", "........."] },
-  { color: 2, rows: [".........", ".........", "..X...O..", ".X.X.O.O.", "X..XO...O", ".X.XO.O.O", "..X..O.O.", ".........", "........."] },
-  { color: 1, rows: ["......XXX", ".....X...", "......XXX", ".........", ".........", ".........", ".........", "........O", ".......O."] },
-  { color: 2, rows: [".........", ".........", ".........", ".........", ".........", ".........", "O......XX", ".O....X..", ".O.....X."] },
-  { color: 1, rows: [".......O.", ".......O.", "........O", ".........", ".........", ".........", "......XXX", "....XX...", "...X...XX"] },
-  { color: 2, rows: ["XX.......", "..X......", "XX.......", ".........", ".......O.", "......O.O", ".....OO.O", "....O...O", ".....O..."] },
-  { color: 1, rows: ["....X....", "...X.X...", "..X...X..", "..X...X..", "...XXX...", "....OOO..", "...O...O.", "...O.OO..", "....O...."] },
-  { color: 2, rows: [".........", ".........", ".........", ".........", ".........", "........X", "....OO.X.", "..OO..O.X", ".O.....O."] },
-  { color: 1, rows: ["..X......", "..X......", ".X.......", "..X......", ".X.....OO", "X.....O..", ".......O.", ".......O.", "......O.."] },
-  { color: 2, rows: [".........", ".........", "X.X......", ".X.X.....", "...X.....", ".XX......", "X..OO....", "..O..O...", "..O..O..."] },
-  { color: 1, rows: [".........", "......OOO", ".....O...", "......O..", ".......OO", ".........", "XXXX.....", "....X....", "..X.X...."] },
-  { color: 2, rows: [".........", "....OO...", "...O..O..", "....O.O..", "..X.O.O..", ".X.XO..O.", ".X.X.OO..", ".X..X....", "..XX....."] },
-  { color: 1, rows: [".........", "O........", ".O.......", ".O.......", ".O.......", "O........", "..X......", ".X.X.....", ".X..X...."] },
-  { color: 2, rows: [".........", ".........", ".........", ".........", ".........", "....XX...", "...X..X.O", "...X.X.O.", "....X.O.."] },
-  { color: 1, rows: [".........", "...XXX...", "..X..X...", "..XXXX...", ".........", ".........", ".....OOO.", ".....O.O.", ".....OOO."] },
-  { color: 2, rows: ["O...O....", ".O.O.....", ".O.O.....", "..O......", ".........", ".........", ".......X.", "......X.X", ".....X..X"] },
-  { color: 1, rows: [".........", ".........", ".........", ".........", ".........", ".OO....XX", "O..O..X..", "..O...X..", "OO...X..."] },
-  { color: 2, rows: [".........", ".........", ".....O...", "....O.O..", "....O.OO.", "....O...O", ".....OOOX", ".......X.", ".......X."] },
-  { color: 1, rows: ["X.X......", ".X.......", "..OO.....", ".O..O....", "..OO.....", ".........", ".........", ".........", "........."] },
-  { color: 2, rows: ["X...X....", ".X..X....", "..XX.....", ".........", ".........", ".........", ".........", ".OO......", "O..O....."] },
-  { color: 1, rows: ["XX.......", "..X.O....", "X.XO.O...", ".X.O.O...", "..O...O..", "...OOO...", ".........", "XX.......", "..X......"] },
-  { color: 2, rows: [".........", ".....O...", "....O.OO.", "..XO....O", ".X.XO..O.", ".X..XOO..", ".X..X....", ".X.X.....", "..X......"] },
-  { color: 1, rows: ["....O....", ".OO.O....", "O..O.....", ".........", ".......XX", "......X..", ".......X.", "......X..", "......X.."] },
-  { color: 2, rows: ["..X...O..", "..X...O.O", ".X.....O.", "X........", ".........", ".........", ".........", "......OOO", ".....O..."] },
-  { color: 1, rows: [".X...X...", "..XX..X..", "..X..XOOO", "...XXO...", "......OOO", ".........", ".........", ".........", "........."] },
-  { color: 2, rows: [".........", ".........", "...O.....", "..O.O....", "..O.O....", "...O....O", "...X...O.", "..X.X.O..", ".X..X..O."] },
-  { color: 1, rows: [".........", ".....X...", "....X.X..", ".....X...", ".........", ".........", ".........", "O........", ".O......."] },
-  { color: 2, rows: ["....O....", "....O.O..", ".....O.O.", "........O", ".........", ".........", ".........", ".XX......", "X..X....."] },
-  { color: 1, rows: [".X....X.X", "XX....XXX", ".........", ".........", ".........", ".........", "OOO......", "..O......", "..O......"] },
-  { color: 2, rows: [".O.O.....", "..O......", ".........", "..OO.....", ".O..O....", "X.O.O....", ".X.O.....", "X........", "........."] },
-  { color: 1, rows: [".........", ".........", ".........", ".........", "O........", ".O.......", "..O......", "...O...X.", "OOO...X.X"] },
-  { color: 2, rows: ["......O..", ".......O.", "........O", ".........", ".....XXX.", "O...X...X", ".O..X.X.X", "O....X.X.", "........."] },
-  { color: 1, rows: [".........", "....X....", "...X.X...", "...X..X..", "...X..X..", "....XXO..", ".....O.O.", "......O..", "........."] },
-  { color: 2, rows: [".....X...", "......XXX", ".........", ".........", ".........", ".........", "......O.O", ".....O.O.", ".....O..."] },
-  { color: 1, rows: ["....X.X..", "O....X...", ".O.......", "..O......", "OO.......", ".........", ".........", ".....XX..", "....X..X."] },
-  { color: 2, rows: ["........O", ".......O.", ".......O.", "........O", "XX.......", "..X......", "..X......", "..X......", "XX......."] },
-  { color: 1, rows: ["..O....X.", "..O....X.", "O.O.....X", ".O.......", ".....XX..", "....X..X.", "....X.X..", "....X.X..", ".....X..."] },
-  { color: 2, rows: ["...OO....", "..O..O...", ".O..O....", "..OO.....", ".....XX..", "....X..X.", ".....X.X.", "....X..X.", ".....XX.."] },
-  { color: 1, rows: ["....X....", ".XXX.....", "X........", ".........", ".........", ".........", "......OOO", ".....O...", "......OOO"] },
-  { color: 2, rows: ["..X......", ".X.X.....", ".X.XOO...", "O.XO..O..", ".O.O.O...", ".O.O.O...", "..O.O....", "OO.......", "........."] },
-  { color: 1, rows: [".....X.XX", "....X....", ".....XXX.", "......O.X", "....OO.O.", "...O...O.", "....OO.O.", "......O..", "........."] },
-  { color: 2, rows: [".O..X..X.", ".O...XX..", "O........", ".........", ".........", "........O", ".......O.", ".......O.", "......O.."] },
-  { color: 1, rows: [".......O.", "......X.O", "....XX.X.", "...X...X.", "....XX..X", "......XX.", ".........", ".........", "........."] },
-  { color: 2, rows: [".........", ".........", ".........", ".........", "........O", ".......O.", ".X.....O.", "X.X...O..", "...X.O..."] },
-  { color: 1, rows: [".......O.", "........O", ".........", ".........", ".........", ".........", ".........", "X......XX", ".X....X.."] },
-  { color: 2, rows: ["X....X...", "X.X.X....", ".X.X.....", ".........", ".OO..O...", "O..OO.O..", ".OO..O...", ".........", "........."] },
-  { color: 1, rows: [".........", ".........", ".XXX.....", "X...X....", "X.X.X....", ".X.X.....", "........O", ".......O.", "......O.."] },
-  { color: 2, rows: ["..O....O.", "..O....OO", "OOO......", ".........", ".........", ".........", "....XXXX.", "....X..X.", "....XXXX."] },
-  { color: 1, rows: ["O..O.....", "O.O.....X", ".O......X", ".........", ".........", ".........", ".........", ".........", "........."] },
-  { color: 2, rows: ["......O.O", "......O..", "......O..", "..XX...O.", ".X..X..O.", "..X.X...O", "...X.....", ".........", "........."] },
-  { color: 1, rows: [".X...X.X.", "X.....X..", ".........", ".........", ".........", ".........", ".........", "....OO...", "...O..O.."] },
-  { color: 2, rows: ["X....X...", ".XXXX....", ".........", ".........", "....O....", "...O.O...", "...O..O..", "....O.O..", ".....O..."] },
-  { color: 1, rows: ["....X....", "..XX.....", "XX.......", ".........", ".........", ".....O...", "....O.O..", "....O.O..", "...O...O."] },
-  { color: 2, rows: [".........", ".........", ".........", ".........", ".........", "X....OO..", ".X..O..O.", "..X..OOOO", "..X...O.."] },
-  { color: 1, rows: [".........", ".........", "...XXX...", "..X...X..", "...X.X...", "..X..XO..", "...XXO.O.", ".....O.O.", "......O.."] },
-  { color: 2, rows: ["........X", ".......X.", ".......X.", ".......X.", "......X..", "......X.X", "......X.X", ".......X.", "......OO."] },
-  { color: 1, rows: [".........", "........O", ".......O.", "X......O.", ".X......O", "..X......", "..X......", "...X.....", "XXX......"] },
-  { color: 2, rows: ["X..X.....", "...X..O..", "X.X..O.O.", ".X....O..", ".........", ".........", ".......OO", "......O..", ".......O."] },
-  { color: 1, rows: [".........", "......O..", ".....O.O.", ".....XO..", "....X.X..", "....X.X..", "....X.X..", ".....X...", "........."] },
-  { color: 2, rows: [".O.......", "..O......", ".O.......", ".O.......", "O..XX....", "..X..X...", "..X.X....", ".X...X...", "..XXX...."] },
-  { color: 1, rows: [".........", "X........", ".X...O...", ".X..O.O..", "X...O.O..", ".....O...", ".......XX", "XX....X..", "..X...X.X"] },
-  { color: 2, rows: [".........", "..OOO....", ".O...O...", "O...O....", ".OO.O....", "...O.....", ".........", ".......XX", "......X.."] },
-  { color: 1, rows: [".........", ".......O.", "......O.O", "......O.O", "......O..", ".......O.", "......O..", ".......OO", "....XX..."] },
-  { color: 2, rows: [".X..X.O.O", ".X..X.O..", ".X.X.O..O", "..X...O..", "......O.O", ".......O.", ".........", ".........", "........."] },
-  { color: 1, rows: ["......X.X", ".......X.", ".........", "........O", "XX.....O.", "..X....O.", "..X....O.", "XX....O..", "......O.O"] },
-  { color: 2, rows: ["....X....", ".....XXX.", "......OX.", ".....O.OX", ".....O.O.", "......O..", ".........", ".........", "........."] },
-  { color: 1, rows: ["..O......", "..O.XX...", "OOO..X...", ".....X...", ".........", ".........", ".........", ".........", "........."] },
-  { color: 2, rows: [".O.......", "O........", ".........", ".........", "X........", ".X.......", "..X......", "..X......", ".X......."] },
-  { color: 1, rows: [".X.X.....", "..X......", ".........", "...XXX...", "..X...X..", "..X.XX...", "...X.....", "......O..", ".....O.O."] },
-  { color: 2, rows: [".........", ".........", ".........", ".........", ".........", ".....OO..", "....O..O.", "....O..OX", ".....OOX."] },
-  { color: 1, rows: [".........", "........X", "........X", ".........", ".........", "O........", ".O.......", "..O......", ".O......."] },
-  { color: 2, rows: ["....X...X", ".....XXX.", "O........", ".O.......", ".O.......", ".O.......", ".O.......", "O........", "........."] },
-  { color: 1, rows: ["X.X......", "X..X.....", ".XX......", "....X....", "OO.X.X...", "..OX.X...", ".OX..X...", ".O.XX..XX", "..O...X.."] },
-  { color: 2, rows: [".........", "..X......", ".X.X.....", "..X.O....", "...O.O...", "..O..O...", "...O.O...", "....O....", "........."] },
-  { color: 1, rows: [".......O.", "........O", ".........", ".........", ".........", ".........", "X........", ".X.......", "..X......"] },
-  { color: 2, rows: [".........", "......X..", ".....X.X.", ".OO...X..", "O..O.....", ".O.O.O...", ".O.OO.O..", "..O..O...", "........."] },
-  { color: 1, rows: [".........", ".........", ".........", ".....X...", "...OX.X..", "..O.OX...", ".O..O....", ".O.O.....", "..O......"] },
-  { color: 2, rows: [".........", ".........", ".........", ".........", ".........", "....X..OO", "...X.X...", "..X...X..", "...XX..X."] },
-  { color: 1, rows: [".........", ".........", ".........", "........O", ".......O.", ".......O.", "......O..", ".XX...O..", "X..X...OO"] },
-  { color: 2, rows: [".OO.O....", "O..O.....", "........X", ".......X.", ".......X.", ".......X.", "......X..", "..OOOO.X.", ".O....O.X"] },
-  { color: 1, rows: ["....O....", ".O.OXX...", "O.OX..X..", "..XX.X...", ".X...X...", "..XXX....", ".........", ".........", "........."] },
-  { color: 2, rows: ["......X.X", ".......X.", ".........", ".........", ".........", ".........", ".....OOOO", "....O....", ".....OO.."] },
-];
-
-if (typeof module !== 'undefined') module.exports = PondCountBank;
-
-</script>
-<script>
-(function (root) {
-  const Go = typeof module === 'undefined' ? root.Go : require('./go.js');
-  const { BLACK, WHITE, group, neighbors, play } = Go;
-  const size = 9;
-
-  function emptyRegions(cells) {
-    const seen = new Set();
-    const regions = [];
-    cells.forEach((color, point) => {
-      if (color || seen.has(point)) return;
-      const points = new Set([point]);
-      const border = new Set();
-      for (const space of points) {
-        seen.add(space);
-        for (const next of neighbors(space, size)) {
-          if (cells[next]) border.add(cells[next]);
-          else points.add(next);
-        }
-      }
-      regions.push({ point, points, owner: border.size === 1 ? border.values().next().value : 0 });
-    });
-    return regions;
-  }
-
-  function score(board, captures, dead = new Set(), excluded = new Set()) {
-    const prisoners = [...captures];
-    const cells = board.cells.map((color, point) => {
-      if (!color || !dead.has(point)) return color;
-      prisoners[3 - color]++;
-      return 0;
-    });
-    const regions = emptyRegions(cells);
-    const owners = Array(cells.length).fill(0);
-    const territory = [0, 0, 0];
-    for (const region of regions) {
-      if (!region.owner || excluded.has(region.point)) continue;
-      territory[region.owner] += region.points.size;
-      for (const point of region.points) owners[point] = region.owner;
-    }
-    return { regions, owners, territory, prisoners, totals: territory.map((count, color) => count + prisoners[color]) };
-  }
-
-  function frogMove(board, passes) {
-    const owned = Array(board.cells.length).fill(0);
-    for (const region of emptyRegions(board.cells)) {
-      if (region.points.size > 12) continue;
-      for (const point of region.points) owned[point] = region.owner;
-    }
-    const endangered = new Set();
-    const checked = new Set();
-    board.cells.forEach((color, point) => {
-      if (color !== WHITE || checked.has(point)) return;
-      const stones = group(board.cells, point, size);
-      for (const stone of stones.stones) checked.add(stone);
-      if (stones.liberties.size === 1) endangered.add(stones.liberties.values().next().value);
-    });
-    let best = null;
-    let bestValue = -Infinity;
-    board.cells.forEach((color, point) => {
-      if (color) return;
-      const result = play(board, point, WHITE);
-      if (result.error) return;
-      const liberties = group(result.board.cells, point, size).liberties.size;
-      const saves = endangered.has(point) && liberties > 1;
-      const tactical = result.captured.length || saves;
-      if (!tactical && (passes || owned[point] || liberties < 2)) return;
-      const x = point % size;
-      const y = Math.floor(point / size);
-      const nearby = neighbors(point, size);
-      const own = nearby.filter(next => board.cells[next] === WHITE).length;
-      const enemy = nearby.filter(next => board.cells[next] === BLACK).length;
-      const rank = result.captured.length * 12 + Number(saves) * 8 + Math.min(liberties, 5) +
-        enemy * 1.1 - own * 0.7 - Math.abs(Math.min(x, y, 8 - x, 8 - y) - 2) * 0.8;
-      if (rank > bestValue) {
-        bestValue = rank;
-        best = { ...result, point };
-      }
-    });
-    return best;
-  }
-
-  const countPuzzles = typeof module === 'undefined' ? PondCountBank : require('./count-bank.js');
-
-  const rules = { size, score, frogMove, countPuzzles };
-  if (typeof module !== 'undefined') module.exports = rules;
-  else root.PondTableRules = rules;
-})(globalThis);
-
-</script>
-<script>
-const { BLACK: tableBlack, WHITE: tableWhite } = Go;
-const { size: tableSize, score: tableScore, frogMove, countPuzzles } = PondTableRules;
 const matchKey = 'pond-stones.nine-match';
-const countIndexKey = 'pond-stones.count-index';
 const matchTitle = '집을 만들고 돌을 잡아요!';
 const matchCue = '집과 잡은 돌을 더해요. 둘 곳이 없으면 차례를 넘겨요.';
 const scoringCue = '살 수 없는 돌은 눌러서 빼요. 빅에 속한 빈자리도 눌러서 빼요.';
 let tableMode = null;
-let countIndex = readCountIndex();
 let countExercise;
 let countSolved = false;
+let countSavePending = false;
 let countHint = false;
 const countMarked = new Set();
 let countNotice = '';
@@ -5108,16 +5154,6 @@ let frogTimer = null;
 let tableVoice = null;
 let match = readMatch();
 let matchFeedback = '';
-
-function readCountIndex() {
-  try {
-    const stored = nativeProgress?.readCountIndex?.();
-    if (Number.isInteger(stored) && stored >= 0 && stored < countPuzzles.length) return stored;
-    const index = Number(pondBrowserStorage.getItem(countIndexKey));
-    if (Number.isInteger(index) && index >= 0 && index < countPuzzles.length) return index;
-  } catch (_) { /* Counting is still available without storage. */ }
-  return 0;
-}
 
 function readMatch() {
   try {
@@ -5143,14 +5179,19 @@ function saveMatch() {
 function closePondTable() {
   clearTimeout(frogTimer);
   frogTimer = null;
+  const returnToReview = tableMode === 'count' && reviewing;
   tableMode = null;
-  openHome();
+  if (returnToReview) showReviewMenu();
+  else openHome();
 }
 
 function openPondTable(mode) {
   audio.pause();
   tableMode = mode;
-  $('table-mode').textContent = mode === 'count' ? '집 세기 연습' : '9줄 바둑';
+  const returnToReview = mode === 'count' && reviewing;
+  $('table-home').textContent = returnToReview ? '‹ 복습' : '‹ 연못';
+  $('table-home').setAttribute('aria-label', returnToReview ? '복습 유형 고르기로' : '연못 화면으로');
+  if (mode === 'match') $('table-mode').textContent = '9줄 바둑';
   showScreen('table-play');
 }
 
@@ -5196,17 +5237,19 @@ function renderTableBoard(board, { interactive = false, picking = false, owners 
 function renderCounting() {
   const { board, color, owners, answer } = countExercise;
   const colorName = color === tableBlack ? '검은' : '하얀';
+  $('table-mode').textContent = leafCountLabel();
   $('table-title').textContent = `${colorName} 집을 찾아봐요!`;
   $('table-status').textContent = `표시한 집 ${countMarked.size}개`;
-  $('table-feedback').textContent = countSolved
-    ? `맞았어요! ${colorName} 집은 ${answer}개예요.`
-    : countNotice || `${colorName} 돌이 둘러싼 빈자리를 눌러요. 다 찾으면 표시 끝을 눌러요.`;
-  $('table-feedback').className = `feedback ${countSolved ? 'win' : countNotice ? 'try' : ''}`;
+  $('table-feedback').textContent = countSavePending ? '잘했어요! 연잎을 다시 저장해 봐요.' :
+    countSolved ? `맞았어요! ${colorName} 집은 ${answer}개예요.` :
+    countNotice || `${colorName} 돌이 둘러싼 빈자리를 눌러요. 다 찾으면 표시 끝을 눌러요.`;
+  $('table-feedback').className = `feedback ${countSavePending || countNotice ? 'try' : countSolved ? 'win' : ''}`;
   $('table-scores').hidden = true;
   $('count-hint').hidden = countSolved;
   $('count-hint').setAttribute('aria-pressed', String(countHint));
   $('count-check').hidden = countSolved;
   $('count-next').hidden = !countSolved;
+  $('count-next').textContent = countSavePending ? '연잎 다시 저장' : nextLessonLabel();
   for (const id of ['match-pass', 'match-score', 'match-resume', 'match-new']) $(id).hidden = true;
   tableVoice = countSolved ? 'win' : color === tableBlack ? 'count-black' : 'count-white';
   renderTableBoard(board, {
@@ -5217,14 +5260,12 @@ function renderCounting() {
   });
 }
 
-function startCount() {
-  const { rows, color } = countPuzzles[countIndex];
-  const cells = Array.from(rows.join(''), item => item === 'X' ? tableBlack : item === 'O' ? tableWhite : 0);
-  const board = { size: tableSize, cells };
-  const { owners, territory } = tableScore(board, [0, 0, 0]);
-  countExercise = { board, color, owners, answer: territory[color] };
+function startCount(puzzle) {
+  openPondTable('count');
+  countExercise = puzzle;
   countMarked.clear();
   countSolved = false;
+  countSavePending = false;
   countHint = false;
   countNotice = '';
   renderCounting();
@@ -5244,9 +5285,12 @@ function checkCountHomes() {
   const { color, owners, answer } = countExercise;
   const hasWrongMark = [...countMarked].some(point => owners[point] !== color);
   countSolved = !hasWrongMark && countMarked.size === answer;
+  const earned = countSolved && !complete.has(countExercise.id);
+  countSavePending = earned && !saveLeaf(countExercise.id);
   countNotice = hasWrongMark ? '주황 테두리가 생긴 자리를 한 번 더 눌러 빼 봐요.' :
     countSolved ? '' : '아직 표시할 집이 있어요. 둘러싸인 빈자리를 더 찾아봐요.';
   renderCounting();
+  if (countSolved) celebrate(leafBlooms(earned && !countSavePending));
   speak(countSolved ? 'celebrate' : 'again');
 }
 
@@ -5353,23 +5397,20 @@ function markScore(point) {
   renderMatch();
 }
 
-$('open-counting').onclick = () => {
-  openPondTable('count');
-  startCount();
-};
 $('count-hint').onclick = () => {
   countHint = !countHint;
   renderCounting();
 };
 $('count-check').onclick = checkCountHomes;
 $('count-next').onclick = () => {
-  countIndex = (countIndex + 1) % countPuzzles.length;
-  try {
-    if (!nativeProgress?.saveCountIndex?.(countIndex)) {
-      pondBrowserStorage.setItem(countIndexKey, String(countIndex));
-    }
-  } catch (_) { /* The active practice can continue without storage. */ }
-  startCount();
+  if (countSavePending) {
+    countSavePending = !saveLeaf(countExercise.id);
+    renderCounting();
+    if (leafBlooms(!countSavePending)) celebrate(true);
+    return;
+  }
+  tableMode = null;
+  continueLessons();
 };
 $('open-match').onclick = () => {
   openPondTable('match');
