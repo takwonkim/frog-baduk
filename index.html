@@ -4502,6 +4502,74 @@ const countLessons = countPuzzles.map(({ rows, color }, index) => {
     stones: cells.filter(Boolean).length,
   };
 });
+
+function typeOf(puzzle) {
+  return puzzle.kind ?? puzzle.id.split('-')[0];
+}
+
+function arrangeLaterPuzzles(trail) {
+  const introduction = trail.slice(0, 700);
+  const later = trail.slice(introduction.length);
+  const groupsByMoves = [null, new Map(), new Map(), new Map()];
+  const totals = [0, 0, 0, 0];
+
+  for (const puzzle of later) {
+    if (puzzle.kind === 'count') continue;
+    const kind = typeOf(puzzle);
+    const groups = groupsByMoves[puzzle.moves];
+    if (!groups.has(kind)) groups.set(kind, { kind, puzzles: [], used: 0 });
+    groups.get(kind).puzzles.push(puzzle);
+    totals[puzzle.moves]++;
+  }
+  for (const groups of groupsByMoves.slice(1)) {
+    for (const { puzzles } of groups.values()) {
+      // Keep each type's established order, with a small nudge for boards with more stones.
+      const rank = new Map(puzzles.map((puzzle, index) => [
+        puzzle,
+        index / puzzles.length + (puzzle.black.length + puzzle.white.length) / 100,
+      ]));
+      puzzles.sort((a, b) =>
+        Number(Boolean(b.guided)) - Number(Boolean(a.guided)) || rank.get(a) - rank.get(b));
+    }
+  }
+
+  // Increase the share of longer puzzles across the tail while spacing them between easier ones.
+  const regularTotal = totals[1] + totals[2] + totals[3];
+  let position = 0;
+  let multiPlayed = 0;
+  let threePlayed = 0;
+  let previousKind = introduction.length ? typeOf(introduction.at(-1)) : null;
+  // Start below the average pace and reach the full total at the end of the trail.
+  function due(total, growth) {
+    const fraction = position / regularTotal;
+    return Math.round(total * fraction * (1 - growth * (1 - fraction)));
+  }
+
+  const reordered = later.map(puzzle => {
+    if (puzzle.kind === 'count') {
+      previousKind = 'count';
+      return puzzle;
+    }
+
+    position++;
+    let moves = 1;
+    if (multiPlayed < due(totals[2] + totals[3], 0.22)) {
+      const threeDue = threePlayed < due(totals[3], 0.48);
+      moves = threeDue || multiPlayed - threePlayed === totals[2] ? 3 : 2;
+      multiPlayed++;
+      if (moves === 3) threePlayed++;
+    }
+
+    const available = [...groupsByMoves[moves].values()].filter(group => group.used < group.puzzles.length);
+    const different = available.filter(group => group.kind !== previousKind);
+    const selected = (different.length ? different : available).reduce((a, b) =>
+      a.used / a.puzzles.length <= b.used / b.puzzles.length ? a : b);
+    previousKind = selected.kind;
+    return selected.puzzles[selected.used++];
+  });
+  return [...introduction, ...reordered];
+}
+
 const learningTrail = (() => {
   const ordered = [...countLessons].sort((a, b) =>
     Number(a.answer === 0) - Number(b.answer === 0) ||
@@ -4514,10 +4582,11 @@ const learningTrail = (() => {
     firstCountAfter + Math.floor(index * spacing),
     puzzle,
   ]));
-  return pondTrail.flatMap((puzzle, index) => {
+  const trail = pondTrail.flatMap((puzzle, index) => {
     const count = insertions.get(index + 1);
     return count ? [puzzle, count] : [puzzle];
   });
+  return arrangeLaterPuzzles(trail);
 })();
 const knownIds = new Set(learningTrail.map(puzzle => puzzle.id));
 const nativeProgress = globalThis.PondProgress;
@@ -4690,10 +4759,6 @@ function openNext() {
   }
   if (next < 0) openHome();
   else openPuzzle(next);
-}
-
-function typeOf(puzzle) {
-  return puzzle.kind ?? puzzle.id.split('-')[0];
 }
 
 function showReviewMenu() {
